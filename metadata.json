@@ -1,0 +1,8 @@
+{
+  "name": "SmallTokri",
+  "description": "Fresh Indian vegetables and fruits delivered within 5 km of Nooruddinpur. Free delivery on orders ₹200 and above.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

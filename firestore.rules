@@ -1,0 +1,416 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateKey(dateKey) {
+      return dateKey is string && dateKey.size() == 10 && dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == '8577959487veeru@gmail.com';
+    }
+
+    function isValidCustomOption(opt) {
+      return opt is map
+        && opt.keys().hasAll(['label', 'price'])
+        && opt.keys().hasOnly(['label', 'price'])
+        && opt.label is string && opt.label.size() >= 1 && opt.label.size() <= 40
+        && (opt.price is int || opt.price is float) && opt.price >= 1 && opt.price <= 1000000;
+    }
+
+    function isValidCustomOptionsList(opts) {
+      return opts is list
+        && opts.size() <= 4
+        && (opts.size() < 1 || isValidCustomOption(opts[0]))
+        && (opts.size() < 2 || isValidCustomOption(opts[1]))
+        && (opts.size() < 3 || isValidCustomOption(opts[2]))
+        && (opts.size() < 4 || isValidCustomOption(opts[3]));
+    }
+
+    function isValidDailyRateItem(item) {
+      return item is map
+        && item.keys().hasAll(['productId', 'name', 'hindiName', 'unit', 'price', 'mrp', 'inStock'])
+        && item.keys().hasOnly(['productId', 'name', 'hindiName', 'unit', 'price', 'mrp', 'inStock', 'customOptions'])
+        && isValidId(item.productId)
+        && item.name is string && item.name.size() >= 1 && item.name.size() <= 120
+        && item.hindiName is string && item.hindiName.size() <= 120
+        && item.unit is string && item.unit.size() >= 1 && item.unit.size() <= 40
+        && (item.price is int || item.price is float) && item.price >= 1 && item.price <= 1000000
+        && (item.mrp is int || item.mrp is float) && item.mrp >= 1 && item.mrp <= 1000000
+        && item.inStock is bool
+        && (!('customOptions' in item) || isValidCustomOptionsList(item.customOptions));
+    }
+
+    function isValidDailyRateSheet(data, dateKey) {
+      return data.keys().hasAll(['date', 'items', 'updatedAt', 'updatedByEmail'])
+        && data.keys().hasOnly(['date', 'note', 'items', 'updatedAt', 'updatedByEmail'])
+        && isValidDateKey(data.date)
+        && data.date == dateKey
+        && (!('note' in data) || (data.note is string && data.note.size() <= 200))
+        && data.items is list
+        && data.items.size() >= 1
+        && data.items.size() <= 200
+        && isValidDailyRateItem(data.items[0])
+        && data.updatedAt is timestamp && data.updatedAt == request.time
+        && data.updatedByEmail is string && data.updatedByEmail.size() <= 120 && data.updatedByEmail == '8577959487veeru@gmail.com';
+    }
+
+    function isValidFestivalOffer(data) {
+      return data.keys().hasAll([
+          'name',
+          'discountPercent',
+          'startDate',
+          'endDate',
+          'applyTo',
+          'productIds',
+          'enabled',
+          'updatedAt',
+          'updatedByEmail'
+        ])
+        && data.keys().hasOnly([
+          'name',
+          'discountPercent',
+          'startDate',
+          'endDate',
+          'applyTo',
+          'productIds',
+          'enabled',
+          'updatedAt',
+          'updatedByEmail'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && (data.discountPercent is int || data.discountPercent is float)
+        && data.discountPercent >= 1
+        && data.discountPercent <= 90
+        && isValidDateKey(data.startDate)
+        && isValidDateKey(data.endDate)
+        && data.startDate <= data.endDate
+        && data.applyTo in ['all', 'selected']
+        && data.productIds is list
+        && data.productIds.size() <= 200
+        && (data.productIds.size() == 0 || isValidId(data.productIds[0]))
+        && data.enabled is bool
+        && data.updatedAt is timestamp && data.updatedAt == request.time
+        && data.updatedByEmail is string && data.updatedByEmail.size() <= 120 && data.updatedByEmail == '8577959487veeru@gmail.com';
+    }
+
+    function isValidProduct(data, productId) {
+      return data.keys().hasAll([
+          'id',
+          'name',
+          'hindiName',
+          'category',
+          'unit',
+          'price',
+          'mrp',
+          'coins',
+          'inStock',
+          'codEnabled',
+          'illustrationKey',
+          'updatedAt',
+          'updatedByEmail'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'name',
+          'hindiName',
+          'category',
+          'unit',
+          'price',
+          'mrp',
+          'coins',
+          'inStock',
+          'codEnabled',
+          'illustrationKey',
+          'customImage',
+          'customOptions',
+          'updatedAt',
+          'updatedByEmail'
+        ])
+        && isValidId(data.id)
+        && data.id == productId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.hindiName is string && data.hindiName.size() <= 120
+        && data.category in ['daily-veg', 'leafy-herbs', 'seasonal-veg', 'indian-fruits']
+        && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 40
+        && (data.price is int || data.price is float) && data.price >= 1 && data.price <= 1000000
+        && (data.mrp is int || data.mrp is float) && data.mrp >= 1 && data.mrp <= 1000000
+        && (data.coins is int || data.coins is float) && data.coins >= 0 && data.coins <= 10000
+        && data.inStock is bool
+        && data.codEnabled is bool
+        && data.illustrationKey is string && data.illustrationKey.size() >= 1 && data.illustrationKey.size() <= 64
+        && (!('customImage' in data) || (data.customImage is string && data.customImage.size() <= 350000))
+        && (!('customOptions' in data) || isValidCustomOptionsList(data.customOptions))
+        && data.updatedAt is timestamp && data.updatedAt == request.time
+        && data.updatedByEmail is string && data.updatedByEmail.size() <= 120 && data.updatedByEmail == '8577959487veeru@gmail.com';
+    }
+
+    function isValidStoreSettings(data) {
+      return data.keys().hasAll([
+          'storeName',
+          'tagline',
+          'bannerMessage',
+          'deliveryHub',
+          'maxRadiusKm',
+          'freeDeliveryThreshold',
+          'deliveryChargeBelowThreshold',
+          'whatsappNumber',
+          'upiId',
+          'storeOpen',
+          'codEnabled',
+          'merchantUpiLock',
+          'updatedAt',
+          'updatedByEmail'
+        ])
+        && data.keys().hasOnly([
+          'storeName',
+          'tagline',
+          'bannerMessage',
+          'deliveryHub',
+          'maxRadiusKm',
+          'freeDeliveryThreshold',
+          'deliveryChargeBelowThreshold',
+          'whatsappNumber',
+          'upiId',
+          'storeOpen',
+          'codEnabled',
+          'merchantUpiLock',
+          'customQrImage',
+          'updatedAt',
+          'updatedByEmail'
+        ])
+        && data.storeName is string && data.storeName.size() >= 1 && data.storeName.size() <= 80
+        && data.tagline is string && data.tagline.size() <= 200
+        && data.bannerMessage is string && data.bannerMessage.size() <= 240
+        && data.deliveryHub is string && data.deliveryHub.size() >= 1 && data.deliveryHub.size() <= 120
+        && (data.maxRadiusKm is int || data.maxRadiusKm is float) && data.maxRadiusKm >= 1 && data.maxRadiusKm <= 100
+        && (data.freeDeliveryThreshold is int || data.freeDeliveryThreshold is float) && data.freeDeliveryThreshold >= 0 && data.freeDeliveryThreshold <= 100000
+        && (data.deliveryChargeBelowThreshold is int || data.deliveryChargeBelowThreshold is float) && data.deliveryChargeBelowThreshold >= 0 && data.deliveryChargeBelowThreshold <= 10000
+        && data.whatsappNumber is string && data.whatsappNumber.size() >= 10 && data.whatsappNumber.size() <= 20
+        && data.upiId is string && data.upiId.size() >= 3 && data.upiId.size() <= 100
+        && data.storeOpen is bool
+        && data.codEnabled is bool
+        && data.merchantUpiLock is bool
+        && (!('customQrImage' in data) || (data.customQrImage is string && data.customQrImage.size() <= 350000))
+        && data.updatedAt is timestamp && data.updatedAt == request.time
+        && data.updatedByEmail is string && data.updatedByEmail.size() <= 120 && data.updatedByEmail == '8577959487veeru@gmail.com';
+    }
+
+    function isValidOwnerOrder(data, orderId) {
+      return data.keys().hasAll([
+          'id',
+          'createdAt',
+          'customerName',
+          'customerPhone',
+          'address',
+          'landmark',
+          'distanceKm',
+          'paymentMethod',
+          'items',
+          'subtotal',
+          'deliveryFee',
+          'total',
+          'status',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'createdAt',
+          'customerName',
+          'customerPhone',
+          'address',
+          'landmark',
+          'locationUrl',
+          'distanceKm',
+          'paymentMethod',
+          'upiRef',
+          'items',
+          'subtotal',
+          'deliveryFee',
+          'coinsUsed',
+          'coinDiscount',
+          'coinsEarned',
+          'total',
+          'status',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == orderId
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
+        && data.customerPhone is string && data.customerPhone.size() >= 10 && data.customerPhone.size() <= 20
+        && data.address is string && data.address.size() >= 1 && data.address.size() <= 300
+        && data.landmark is string && data.landmark.size() <= 160
+        && (!('locationUrl' in data) || (data.locationUrl is string && data.locationUrl.size() <= 300))
+        && (data.distanceKm is int || data.distanceKm is float) && data.distanceKm >= 0 && data.distanceKm <= 100
+        && data.paymentMethod in ['COD', 'UPI']
+        && (!('upiRef' in data) || (data.upiRef is string && data.upiRef.size() <= 64))
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 100 && data.items[0] is map
+        && (data.subtotal is int || data.subtotal is float) && data.subtotal >= 0
+        && (data.deliveryFee is int || data.deliveryFee is float) && data.deliveryFee >= 0
+        && (!('coinsUsed' in data) || ((data.coinsUsed is int || data.coinsUsed is float) && data.coinsUsed >= 0))
+        && (!('coinDiscount' in data) || ((data.coinDiscount is int || data.coinDiscount is float) && data.coinDiscount >= 0))
+        && (!('coinsEarned' in data) || ((data.coinsEarned is int || data.coinsEarned is float) && data.coinsEarned >= 0))
+        && (data.total is int || data.total is float) && data.total >= 0
+        && data.status in ['Pending', 'Confirmed', 'Packing', 'Out for Delivery', 'Delivered', 'Cancelled']
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    // Connection check doc required for startup validation
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+      allow list, create, update, delete: if false;
+    }
+
+    // Public catalog read; strictly owner-only writes
+    match /products/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true;
+      allow create: if isOwner() && isValidId(productId) && isValidProduct(incoming(), productId);
+      allow update: if isOwner()
+        && isValidId(productId)
+        && isValidProduct(incoming(), productId)
+        && incoming().id == existing().id
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'hindiName',
+          'category',
+          'unit',
+          'price',
+          'mrp',
+          'coins',
+          'inStock',
+          'codEnabled',
+          'illustrationKey',
+          'customImage',
+          'customOptions',
+          'updatedAt',
+          'updatedByEmail'
+        ]);
+      allow delete: if isOwner() && isValidId(productId);
+    }
+
+    // Public daily rate sheets keyed by YYYY-MM-DD; strictly owner-only writes
+    match /dailyRates/{dateKey} {
+      allow get: if isValidDateKey(dateKey);
+      allow list: if true;
+      allow create: if isOwner() && isValidDateKey(dateKey) && isValidDailyRateSheet(incoming(), dateKey);
+      allow update: if isOwner()
+        && isValidDateKey(dateKey)
+        && isValidDailyRateSheet(incoming(), dateKey)
+        && incoming().date == existing().date
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'note',
+          'items',
+          'updatedAt',
+          'updatedByEmail'
+        ]);
+      allow delete: if isOwner() && isValidDateKey(dateKey);
+    }
+
+    // Public active festival offer read at 'active'; strictly owner-only writes
+    match /offers/{offerId} {
+      allow get: if offerId == 'active';
+      allow list: if false;
+      allow create: if offerId == 'active' && isOwner() && isValidFestivalOffer(incoming());
+      allow update: if offerId == 'active'
+        && isOwner()
+        && isValidFestivalOffer(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'discountPercent',
+          'startDate',
+          'endDate',
+          'applyTo',
+          'productIds',
+          'enabled',
+          'updatedAt',
+          'updatedByEmail'
+        ]);
+      allow delete: if offerId == 'active' && isOwner();
+    }
+
+    // Public store settings read at 'settings'; strictly owner-only writes
+    match /store/{docId} {
+      allow get: if docId == 'settings';
+      allow list: if false;
+      allow create: if docId == 'settings' && isOwner() && isValidStoreSettings(incoming());
+      allow update: if docId == 'settings'
+        && isOwner()
+        && isValidStoreSettings(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'storeName',
+          'tagline',
+          'bannerMessage',
+          'deliveryHub',
+          'maxRadiusKm',
+          'freeDeliveryThreshold',
+          'deliveryChargeBelowThreshold',
+          'whatsappNumber',
+          'upiId',
+          'storeOpen',
+          'codEnabled',
+          'merchantUpiLock',
+          'customQrImage',
+          'updatedAt',
+          'updatedByEmail'
+        ]);
+      allow delete: if false;
+    }
+
+    // Private PII Orders: strictly owner-only read & write
+    match /ownerOrders/{orderId} {
+      allow get: if isOwner() && isValidId(orderId);
+      allow list: if isOwner();
+      allow create: if isOwner() && isValidId(orderId) && isValidOwnerOrder(incoming(), orderId);
+      allow update: if isOwner()
+        && isValidId(orderId)
+        && isValidOwnerOrder(incoming(), orderId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'customerName',
+          'customerPhone',
+          'address',
+          'landmark',
+          'locationUrl',
+          'distanceKm',
+          'paymentMethod',
+          'upiRef',
+          'items',
+          'subtotal',
+          'deliveryFee',
+          'coinsUsed',
+          'coinDiscount',
+          'coinsEarned',
+          'total',
+          'status',
+          'updatedAt'
+        ]);
+      allow delete: if isOwner() && isValidId(orderId);
+    }
+  }
+}

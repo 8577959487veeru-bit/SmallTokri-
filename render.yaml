@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: smalltokri
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: OWNER_EMAIL
+        value: 8577959487veeru@gmail.com
+      - key: OWNER_SMTP_USER
+        value: 8577959487veeru@gmail.com
+      - key: OWNER_SMTP_PASS
+        sync: false
+      - key: OWNER_SESSION_SECRET
+        generateValue: true
